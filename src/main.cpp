@@ -1,4 +1,5 @@
 #include "Aoper.hpp"
+#include "Overlay.hpp"
 #include "imgui.h"
 #include "imgui_impl_win32.h"
 #include "imgui_impl_dx11.h"
@@ -44,8 +45,17 @@ static void action(bool record) {
     ui::PushStyleColor(ImGuiCol_ButtonActive,ImVec4(color.x*.8f,color.y*.8f,color.z*.8f,1));
     ui::PushStyleColor(ImGuiCol_Text,ImVec4(.04f,.06f,.08f,1));
     if (ui::Button(record?"开始录制":"执行回放",{-1,44*scale})) {
+        auto monitor=MonitorFromWindow(window,MONITOR_DEFAULTTONEAREST);
+        MONITORINFO info{};
+        info.cbSize=sizeof(info);
+        GetMonitorInfoW(monitor,&info);
+        overlay::work=info.rcWork;
+        overlay::dpi=ImGui_ImplWin32_GetDpiScaleForMonitor(monitor);
         start(record);
-        if (mode!=Mode::Idle) ShowWindow(window,SW_MINIMIZE);
+        if (mode!=Mode::Idle && overlay::panel) {
+            ShowWindow(window,SW_MINIMIZE);
+            overlay::update();
+        }
     }
     ui::PopStyleColor(4);
 }
@@ -117,8 +127,19 @@ static void draw() {
     ui::TextColored(mint,"AutoOper");
     ui::PopFont();
     ui::SameLine(165*scale); ui::AlignTextToFramePadding(); ui::TextColored(muted,"键鼠录制与回放");
-    ui::SameLine(size.x-302*scale);
+    ui::SameLine(size.x-398*scale);
     ui::BeginDisabled(mode!=Mode::Idle);
+    if (ui::Button("提示设置",{86*scale,0})) ui::OpenPopup("视觉提示");
+    if (ui::BeginPopupModal("视觉提示",nullptr,ImGuiWindowFlags_AlwaysAutoResize)) {
+        ui::Checkbox("显示悬浮倒计时",&overlay::countdown);
+        ui::Checkbox("显示运行状态条",&overlay::running);
+        ui::SetNextItemWidth(180*scale);
+        ui::Combo("悬浮位置",&overlay::position,"顶部居中\0右上角\0底部居中\0");
+        ui::TextDisabled("仅本次运行有效，重启后恢复默认设置。");
+        if (ui::Button("完成",{-1,0})) ui::CloseCurrentPopup();
+        ui::EndPopup();
+    }
+    ui::SameLine();
     if (ui::Button("读取",{86*scale,0})) status=load(savePath(),events)?"已读取存档":"读取失败，请检查存档";
     ui::SameLine();
     ui::BeginDisabled(events.empty());
@@ -211,6 +232,7 @@ int WINAPI WinMain(HINSTANCE instance,HINSTANCE,LPSTR,int show) {
     theme();
     ImGui_ImplWin32_Init(window);
     ImGui_ImplDX11_Init(device,context);
+    overlay::init(instance);
     ShowWindow(window,show);
     ID3D11RenderTargetView* target=nullptr;
     int width=0,height=0;
@@ -225,6 +247,7 @@ int WINAPI WinMain(HINSTANCE instance,HINSTANCE,LPSTR,int show) {
         if (!running) break;
         bool busy=mode!=Mode::Idle;
         tick();
+        overlay::update();
         if (busy && mode==Mode::Idle) ShowWindow(window,SW_RESTORE);
         RECT rect{};
         GetClientRect(window,&rect);
@@ -258,6 +281,7 @@ int WINAPI WinMain(HINSTANCE instance,HINSTANCE,LPSTR,int show) {
         if (chain->Present(1,0)==DXGI_STATUS_OCCLUDED) Sleep(50);
     }
     finish("");
+    if (overlay::panel) DestroyWindow(overlay::panel);
     ImGui_ImplDX11_Shutdown();
     ImGui_ImplWin32_Shutdown();
     ui::DestroyContext();
