@@ -1,31 +1,13 @@
-cmake_minimum_required(VERSION 3.10)
-
-project(AutoOper)
-
-add_executable(AutoOper src/main.cpp)
-
-# O2
-target_compile_options(AutoOper PRIVATE
-    $<$<CONFIG:Release>:-O2>
-)
-
-# C++23
-target_compile_features(AutoOper PRIVATE cxx_std_23)
-
+cmake_minimum_required(VERSION 3.20)
+project(AutoOper LANGUAGES CXX)
 
 add_subdirectory(third_party/imgui)
+add_executable(AutoOper WIN32 src/main.cpp)
+target_compile_features(AutoOper PRIVATE cxx_std_23)
+target_link_libraries(AutoOper PRIVATE imgui)
 
-target_link_libraries(AutoOper PRIVATE
-    imgui
-    stdc++exp
-)
-
-# 打包用
-target_link_options(AutoOper PRIVATE
-    -static-libgcc
-    -static-libstdc++
-)
-
-# target_include_directories(AutoOper PRIVATE
-#     ${CMAKE_SOURCE_DIR}/third_party/imgui
-# )
+if(MINGW)
+    target_link_options(AutoOper PRIVATE -static)
+elseif(MSVC)
+    target_compile_options(AutoOper PRIVATE /utf-8)
+endif()
